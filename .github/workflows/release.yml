@@ -1,4 +1,4 @@
-name: on-tag-push
+name: release
 
 on:
   push:

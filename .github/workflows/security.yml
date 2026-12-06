@@ -1,18 +1,16 @@
 name: security
 
 # 全リポ共通のセキュリティ検査(言語非依存)。
-# - secrets:        gitleaks による全履歴のシークレット検知(検知したら PR にメンション付きでコメント)
-# - sca:            依存ライブラリの既知脆弱性検知
+# - secrets:        gitleaks による全履歴のシークレット検知
 # - workflow-audit: zizmor によるワークフロー自体の静的解析
 # - actionlint:     ワークフロー構文と埋め込みシェルの検査
 # 各ツールのバージョンは `# renovate:` アノテーションで renovate が追従する。
+# scanner は標準ライブラリのみで依存ライブラリを持たないため、sca(依存の脆弱性検知)は置かない。
 
 on:
   pull_request:
   push:
     branches: [main]
-  schedule:
-    - cron: "0 0 * * 1" # 週次。脆弱性 DB は後から更新されるため sca のみ定期実行する
 
 permissions: {}
 
@@ -24,7 +22,6 @@ jobs:
   # 自リポでは ci.yml の self-check が同等の検査をしているため、
   # security.yml 側には hidden-unicode を置かない。
   secrets:
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -50,72 +47,7 @@ jobs:
             "ghcr.io/gitleaks/gitleaks:${GITLEAKS_VERSION}" \
             git /repo --redact --verbose --exit-code 1
 
-  # 検知時に PR へメンション付きでコメントする。書き込み権限を検査ジョブから
-  # 切り離すため別ジョブにしている
-  secrets-comment:
-    needs: [secrets]
-    # fork PR は GITHUB_TOKEN が read-only に降格されコメントできないため、
-    # 同一リポの PR のみ対象にする(検知自体は secrets ジョブの失敗で担保される)
-    if: >-
-      always() && needs.secrets.result == 'failure'
-      && github.event_name == 'pull_request'
-      && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      pull-requests: write
-
-    steps:
-      - name: comment on pull request
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.number }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
-          OWNER_MENTION: "@kukv"
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          mentions="$OWNER_MENTION"
-          # bot が作成した PR と、作成者がメンション先と同一の場合は重複させない
-          if [ "$PR_AUTHOR_TYPE" != "Bot" ] && [ "@$PR_AUTHOR" != "$OWNER_MENTION" ]; then
-            mentions="$mentions @$PR_AUTHOR"
-          fi
-
-          {
-            echo "$mentions"
-            echo
-            echo "**gitleaks がシークレットを検知しました。**"
-            echo
-            echo "実行ログ: $RUN_URL"
-            echo
-            echo "- 実際のシークレットだった場合は、まず該当クレデンシャルを失効・ローテーションしてください(履歴からの削除だけでは漏洩は止まりません)"
-            echo "- 誤検知の場合は \`.gitleaksignore\` に fingerprint を追加してください"
-          } > "${RUNNER_TEMP}/gitleaks-comment.md"
-
-          gh pr comment "$PR_NUMBER" --body-file "${RUNNER_TEMP}/gitleaks-comment.md"
-
-  sca:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # lockfile を再帰的に自動検出する。リポ直下の osv-scanner.toml は自動適用される
-      - uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
-        with:
-          scan-args: |-
-            --recursive
-            --include-git-root
-            ./
-
   workflow-audit:
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -133,7 +65,6 @@ jobs:
         run: pipx run "zizmor==${ZIZMOR_VERSION}" --offline .
 
   actionlint:
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
