@@ -90,7 +90,7 @@ accept this handling.
   actionlint). All of them must pass.
 - Pin any GitHub Action to a full commit SHA with a `# vX.Y.Z` comment, and pin Docker
   images by digest. Renovate follows them through the `# renovate:` annotations.
-- Commit messages use a `feat:` / `fix:` / `docs:` / `chore:` prefix.
+- Commit messages use a `feat:` / `fix:` / `docs:` / `chore:` / `ci:` prefix.
 - Releases: push a `vX.Y.Z` tag on `main`. `release.yml` creates the GitHub Release and
   generates the notes from pull request labels per `.github/release.yaml`
   (`Impact: Breaking`, `Kind: Feature`, `Kind: Enhancement`, `Kind: Bug Fix`,
