@@ -111,3 +111,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how to add a rule and what CI checks.
 ## License
 
 [MIT](LICENSE)
+
+Copyright (c) 2026 kukv
